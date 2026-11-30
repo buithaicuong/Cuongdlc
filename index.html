@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018">
+<title>Cường FiveM → Add-on DLC Converter</title>
+<style>
+:root{--bg:#0b1018;--panel:#111923;--line:#344252;--muted:#aab5c2;--orange:#ff7a1a;--text:#f5f7fa;--green:#55d69a;--red:#ff7272}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#42210e 0,transparent 34%),var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:20px 13px calc(30px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}.hero,.panel{border:1px solid #9b4c1b;border-radius:23px;background:linear-gradient(135deg,rgba(100,48,14,.34),rgba(12,17,25,.97) 48%);padding:21px;margin-bottom:15px;box-shadow:0 12px 40px #0005}.panel{border-color:#2c3948;background:#101720}
+h1{font-size:clamp(28px,7vw,42px);line-height:1.08;margin:8px 0 12px}h2{font-size:19px;margin:0 0 12px}p{color:var(--muted);line-height:1.52;margin:8px 0}.eyebrow{color:var(--orange);font-weight:800;letter-spacing:.12em;font-size:12px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}button,.filebtn{display:flex;align-items:center;justify-content:center;min-height:55px;border:1px solid #465567;border-radius:13px;background:#151f2b;color:var(--orange);font-weight:800;font-size:16px;padding:12px;text-align:center;cursor:pointer}
+button.primary{background:#a84f12;border-color:#d66b1c;color:#100c09}button.secondary{width:100%;margin-top:10px}button:disabled{opacity:.4;cursor:not-allowed}input[type=file]{display:none}
+.status{border:1px dashed #526071;border-radius:13px;padding:13px;margin-top:14px;color:var(--muted);font-size:14px}.status.good{border-color:#287c58;color:#b8f5d7}.status.warn{border-color:#9b5b22;color:#ffd2a8}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.stat{background:#0b121b;border:1px solid #283747;border-radius:12px;padding:11px}.stat b{display:block;font-size:22px;color:var(--orange)}.stat small{color:var(--muted)}
+ul{padding-left:19px;color:#d4dbe3;line-height:1.65}.note{font-size:13px;color:#9daab8}.warning{color:#ffc18f}.hidden{display:none}.filelist{max-height:230px;overflow:auto;background:#0a1119;border:1px solid #283747;border-radius:12px;padding:10px;font:12px ui-monospace,monospace;color:#c5d0dc;overflow-wrap:anywhere;white-space:pre-wrap}
+input[type=text]{width:100%;background:#0a1119;color:white;border:1px solid #3b4a5b;border-radius:10px;padding:13px;font-size:16px;margin:6px 0 12px}
+.progress{height:10px;background:#202b37;border-radius:99px;overflow:hidden;margin-top:12px}.progress>i{display:block;height:100%;width:0;background:var(--orange);transition:width .15s}
+.download{display:none;background:#1c8b5e;border-color:#35b77f;color:#fff}.download.show{display:flex}
+footer{text-align:center;color:#778493;font-size:12px;padding:10px}
+@media(max-width:420px){.actions{grid-template-columns:1fr}.hero{padding:18px}}
+</style>
+</head>
+<body>
+<main>
+<section class="hero">
+<div class="eyebrow">FIVEM → GTA V LEGACY</div>
+<h1>Cường DLC Converter</h1>
+<p>Chọn resource FiveM, công cụ tự nhận diện META + stream và đóng gói thành <b>dlc.rpf</b> RPF7 dạng OPEN.</p>
+
+<div class="actions">
+<label class="filebtn" for="zipfile">📦 Chọn ZIP / RAR FiveM</label>
+<label class="filebtn" for="folder">📁 Chọn thư mục</label>
+<input id="zipfile" type="file" accept=".zip,.rar,.7z,.tar,.gz,.tgz,.bz2,.xz">
+<input id="folder" type="file" webkitdirectory multiple>
+</div>
+
+<label class="note" for="packname">Tên DLC (tự đọc từ vehicles.meta)</label>
+<input id="packname" type="text" value="" placeholder="Tự động đọc từ vehicles.meta" maxlength="32">
+
+<button id="convert" class="primary" style="width:100%;margin-top:4px" disabled>Chuyển sang DLC.RPF</button>
+<div class="progress"><i id="bar"></i></div>
+<div id="status" class="status">Chọn ZIP hoặc thư mục FiveM để bắt đầu.</div>
+</section>
+
+<section id="results" class="panel hidden">
+<h2>Kết quả</h2>
+<div class="stats">
+<div class="stat"><b id="models">0</b><small>Stream resource</small></div>
+<div class="stat"><b id="metas">0</b><small>META</small></div>
+<div class="stat"><b id="bytes">0</b><small>Dung lượng</small></div>
+</div>
+<ul id="checks" hidden></ul>
+<button id="copyDlc" class="secondary" type="button">Chép dòng dlclist.xml</button>
+<p id="copyStatus" class="note" aria-live="polite"></p>
+<button id="download" class="download primary">⬇️ Tải xuống dlc.rpf</button>
+<p id="downloadHelp" class="note">📱 iPhone: nút này sẽ mở bảng chia sẻ của iOS. Chọn <b>Lưu vào Tệp</b>. Không mở file qua Google Dịch.</p>
+
+</section>
+
+
+<footer>Cường DLC Converter • RPF7 OPEN • Bản 21</footer>
+</main>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let entries=[], outputBlob=null, completedPack="";
+
+const STREAM_EXT=[".yft",".ytd",".ydr",".ydd",".ybn",".ycd",".ypt",".ymap",".ytyp",".ynv",".ynd",".ywr",".yvr",".ymt",".ymf",".awc"];
+const META_TYPES={
+ "vehicles.meta":"VEHICLE_METADATA_FILE",
+ "handling.meta":"HANDLING_FILE",
+ "carcols.meta":"CARCOLS_FILE",
+ "carvariations.meta":"VEHICLE_VARIATION_FILE",
+ "vehiclelayouts.meta":"VEHICLE_LAYOUTS_FILE",
+ "dlctext.meta":"TEXTFILE_METAFILE",
+ "vehiclemodelsets.meta":"VEHICLE_MODELSETS_FILE",
+ "contentunlocks.meta":"CONTENT_UNLOCKING_META_FILE"
+};
+
+function cleanName(s){
+ return (s||"cuong_vehicle").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+ .replace(/[^a-z0-9_]/g,"_").replace(/^_+|_+$/g,"").slice(0,32)||"cuong_vehicle";
+}
+function base(p){return p.replace(/\\/g,"/").split("/").pop().toLowerCase()}
+function isStream(p){let x=p.toLowerCase();return STREAM_EXT.some(e=>x.endsWith(e))}
+function isMeta(p){return p.toLowerCase().endsWith(".meta")}
+function status(t,k=""){ $("status").textContent=t;$("status").className="status "+k}
+function setProgress(n){$("bar").style.width=Math.max(0,Math.min(100,n))+"%"}
+
+let libArchivePromise=null;
+
+async function getLibArchive(){
+  if(!libArchivePromise){
+    libArchivePromise=(async()=>{
+      const mod=await import("https://esm.sh/libarchive.js@2.0.2");
+      const Archive=mod.Archive||mod.default?.Archive||mod.default;
+      if(!Archive) throw Error("Không tải được libarchive.js.");
+      Archive.init({
+        workerUrl:"https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/worker-bundle.js"
+      });
+      return Archive;
+    })();
+  }
+  return libArchivePromise;
+}
+
+async function readZip(file){
+  if(!window.JSZip)throw Error("Không tải được bộ đọc ZIP. Hãy mở trang khi có Internet.");
+  const z=await JSZip.loadAsync(file), out=[];
+  for(const f of Object.values(z.files)){
+    if(f.dir)continue;
+    const data=await f.async("uint8array");
+    let text="";
+    if(isMeta(f.name)||/fxmanifest\.lua$|__resource\.lua$/i.test(f.name)){
+      try{text=new TextDecoder().decode(data)}catch{}
+    }
+    out.push({path:f.name,name:base(f.name),data,text});
+  }
+  return out;
+}
+
+async function readArchive(file){
+  const name=(file.name||"").toLowerCase();
+  if(name.endsWith(".zip")) return readZip(file);
+
+  if(!name.endsWith(".rar")&&!name.endsWith(".7z")&&!name.endsWith(".tar")&&!name.endsWith(".gz")){
+    throw Error("Chỉ hỗ trợ ZIP, RAR, 7Z, TAR và GZ.");
+  }
+
+  status("Đang khởi động bộ đọc archive…");
+  const Archive=await getLibArchive();
+  const archive=await Archive.open(file);
+  const result=[];
+  await archive.extractFiles(async entry=>{
+    if(!entry || !entry.file) return;
+    const path=(entry.path||"")+entry.file.name;
+    if(!path || path.endsWith("/")) return;
+    const data=new Uint8Array(await entry.file.arrayBuffer());
+    let text="";
+    if(isMeta(path)||/fxmanifest\.lua$|__resource\.lua$/i.test(path)){
+      try{text=new TextDecoder().decode(data)}catch{}
+    }
+    result.push({path,name:base(path),data,text});
+    status("Đã đọc "+result.length+" file…","good");
+  });
+  return result;
+}
+
+$("zipfile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  entries=[]; outputBlob=null; $("results").classList.add("hidden"); $("download").classList.remove("show"); $("packname").value=""; $("convert").disabled=true; setProgress(0);
+  status("Đang mở "+f.name+"…");
+  try{
+    entries=await readArchive(f);
+    if(!entries.length) throw Error("Archive không có file hoặc không thể giải nén.");
+    autoSetPackName();
+    $("convert").disabled=false;
+    status("Đã đọc "+entries.length+" file từ "+f.name+". Nhấn “Chuyển sang DLC.RPF”.","good");
+  }catch(err){
+    console.error(err);
+    status("Lỗi đọc "+f.name+": "+(err?.message||err),"warn");
+  }
+});
+
+$("folder").addEventListener("change",async e=>{
+ const fs=Array.from(e.target.files||[]); if(!fs.length)return;
+ entries=[]; outputBlob=null; $("results").classList.add("hidden"); $("download").classList.remove("show"); $("packname").value=""; $("convert").disabled=true; setProgress(0);
+ status("Đang đọc thư mục…");
+ for(let i=0;i<fs.length;i++){
+   const f=fs[i], path=f.webkitRelativePath||f.name;
+   const data=new Uint8Array(await f.arrayBuffer());
+   let text="";
+   if(isMeta(path)||/fxmanifest\.lua$|__resource\.lua$/i.test(path)){
+     try{text=new TextDecoder().decode(data)}catch{}
+   }
+   entries.push({path,name:base(path),data,text});
+   setProgress((i+1)/fs.length*20);
+ }
+ autoSetPackName();
+ $("convert").disabled=!entries.length;
+ status("Đã nhận "+entries.length+" file từ thư mục. Tên DLC đã tự nhận diện từ vehicles.meta.","good");
+ setProgress(0);
+});
+
+/* ---------- RPF7 OPEN writer ---------- */
+
+function u16(buf,o,v){buf[o]=v&255;buf[o+1]=(v>>>8)&255}
+function u24(buf,o,v){buf[o]=v&255;buf[o+1]=(v>>>8)&255;buf[o+2]=(v>>>16)&255}
+function u32(buf,o,v){buf[o]=v&255;buf[o+1]=(v>>>8)&255;buf[o+2]=(v>>>16)&255;buf[o+3]=(v>>>24)&255}
+function align512(n){return Math.ceil(n/512)*512}
+function align16(n){return Math.ceil(n/16)*16}
+
+/*
+ RPF7:
+ header 16 bytes
+ entries: 16 bytes each
+ names: null-terminated, padded
+ data: 512-byte aligned
+ OPEN = 0x4E45504F
+ Resource entries store the complete RSC7 data including its 16-byte RSC7 header;
+ system/graphics flags are taken from that header.
+*/
+function makeRpfTree(files){
+ const root={name:"",dirs:new Map(),files:[]};
+ for(const f of files){
+   const parts=f.path.replace(/\\/g,"/").split("/").filter(Boolean);
+   if(!parts.length)continue;
+   let node=root;
+   for(let i=0;i<parts.length-1;i++){
+     const n=parts[i];
+     if(!node.dirs.has(n))node.dirs.set(n,{name:n,dirs:new Map(),files:[]});
+     node=node.dirs.get(n);
+   }
+   node.files.push({...f,name:parts[parts.length-1]});
+ }
+ return root;
+}
+
+function flattenRpf(root){
+ const arr=[{kind:"dir",name:root.name,node:root}];
+ function addChildren(dir, idx){
+   const start=arr.length;
+   const children=[];
+   for(const [name,n] of dir.dirs) children.push({kind:"dir",name,node:n});
+   for(const f of dir.files) children.push({kind:"file",name:f.name,file:f});
+   children.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+   for(const c of children) arr.push(c);
+   arr[idx].first=start; arr[idx].count=children.length;
+   for(let j=0;j<children.length;j++){
+     const childIndex=start+j;
+     if(children[j].kind==="dir") addChildren(children[j].node,childIndex);
+   }
+ }
+ addChildren(root,0);
+ return arr;
+}
+
+function rscInfo(data){
+ if(data.length>=16 && data[0]===0x52 && data[1]===0x53 && data[2]===0x43 && data[3]===0x37){
+   const dv=new DataView(data.buffer,data.byteOffset,data.byteLength);
+   return {
+     resource:true,
+     system:dv.getUint32(8,true),
+     graphics:dv.getUint32(12,true),
+     body:data
+   };
+ }
+ return {resource:false,system:0,graphics:0,body:data};
+}
+
+function buildRpf(files, progressCb){
+ const seen=new Set(); for(const f of files){const key=f.path.toLowerCase();if(seen.has(key))throw Error("Trùng đường dẫn: "+f.path);seen.add(key);}
+ const root=makeRpfTree(files);
+ const flat=flattenRpf(root);
+
+ const nameMap=new Map(), names=[];
+ function nameOffset(s){
+   if(nameMap.has(s))return nameMap.get(s);
+   const off=names.length; nameMap.set(s,off);
+   const b=new TextEncoder().encode(s);
+   names.push(...b,0);
+   return off;
+ }
+ for(const e of flat)e.nameOff=nameOffset(e.name);
+ while(names.length%16)names.push(0);
+
+ if(names.length>0x10000)throw Error("Bảng tên RPF quá lớn.");
+ if(flat.length>0xffffff)throw Error("Quá nhiều entry RPF.");
+
+ const prepared=[];
+ for(let i=0;i<flat.length;i++){
+   const e=flat[i];
+   if(e.kind==="dir"){
+     prepared.push({kind:"dir",nameOff:e.nameOff,first:e.first||0,count:e.count||0});
+   }else{
+     const r=rscInfo(e.file.data);
+     prepared.push({kind:r.resource?"resource":"file",nameOff:e.nameOff,data:r.body,system:r.system,graphics:r.graphics});
+   }
+ }
+
+ const headerSize=16+flat.length*16+names.length;
+ let dataPos=align512(headerSize);
+ const chunks=[];
+ let done=0;
+ for(const p of prepared){
+   if(p.kind!=="dir"){
+     const off=dataPos;
+     chunks.push({offset:off,data:p.data});
+     p.fileOffset=off/512;
+     p.onDiskSize=p.data.length;
+      if(p.fileOffset>=0x800000 || (p.kind==="resource" && p.onDiskSize>=0xffffff)) throw Error("Resource hoặc offset vượt giới hạn writer RPF.");
+     dataPos=align512(dataPos+p.data.length);
+     done++;
+     if(progressCb)progressCb(done/prepared.length);
+   }
+ }
+
+ const out=new Uint8Array(dataPos);
+ u32(out,0,0x52504637);
+ u32(out,4,flat.length);
+ u32(out,8,names.length);
+ u32(out,12,0x4E45504F);
+
+ let pos=16;
+ for(const p of prepared){
+   if(p.kind==="dir"){
+     u32(out,pos,p.nameOff);
+     u32(out,pos+4,0x7FFFFF00);
+     u32(out,pos+8,p.first);
+     u32(out,pos+12,p.count);
+   }else if(p.kind==="resource"){
+     u16(out,pos,p.nameOff);
+     u24(out,pos+2,p.onDiskSize);
+     // RSC7 resource entries: set bit 63 in the 64-bit entry field.
+     // The high bit of the 3-byte offset field marks the entry as a resource.
+     u24(out,pos+5,p.fileOffset | 0x800000);
+     out[pos+8]=p.system&255;out[pos+9]=(p.system>>>8)&255;out[pos+10]=(p.system>>>16)&255;out[pos+11]=(p.system>>>24)&255;
+     out[pos+12]=p.graphics&255;out[pos+13]=(p.graphics>>>8)&255;out[pos+14]=(p.graphics>>>16)&255;out[pos+15]=(p.graphics>>>24)&255;
+   }else{
+     u16(out,pos,p.nameOff);
+     u24(out,pos+2,0); // stored, uncompressed
+     u24(out,pos+5,p.fileOffset);
+     u32(out,pos+8,p.data.length);
+     u32(out,pos+12,0); // not encrypted
+   }
+   pos+=16;
+ }
+ out.set(new Uint8Array(names),16+flat.length*16);
+ for(const c of chunks)out.set(c.data,c.offset);
+ return out;
+}
+
+function xmlEsc(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+}
+
+function makeSetup(pack){
+ return `<?xml version="1.0" encoding="UTF-8"?>
+<SSetupData>
+  <deviceName>dlc_${xmlEsc(pack)}</deviceName>
+  <datFile>content.xml</datFile>
+  <nameHash>${xmlEsc(pack)}</nameHash>
+  <contentChangeSetGroups>
+    <Item>
+      <NameHash>GROUP_STARTUP</NameHash>
+      <ContentChangeSets>
+        <Item>${pack}_AUTOGEN</Item>
+      </ContentChangeSets>
+    </Item>
+  </contentChangeSetGroups>
+  <type>EXTRACONTENT_COMPAT_PACK</type>
+  <order value="9" />
+</SSetupData>`;
+}
+
+function makeContent(pack, metas){
+ const metaItems=metas.map(m=>`    <Item>
+      <filename>dlc_${xmlEsc(pack)}:/data/${xmlEsc(m.name)}</filename>
+      <fileType>${m.type}</fileType>
+      <overlay value="false" />
+      <disabled value="true" />
+      <persistent value="false" />
+    </Item>`).join("\n");
+ const vehicleRpf=`    <Item>
+      <filename>dlc_${xmlEsc(pack)}:/%PLATFORM%/vehicles.rpf</filename>
+      <fileType>RPF_FILE</fileType>
+      <overlay value="false" />
+      <disabled value="true" />
+      <persistent value="true" />
+    </Item>`;
+ const items=metaItems+"\n"+vehicleRpf;
+ const enabled=metas.map(m=>`        <Item>dlc_${xmlEsc(pack)}:/data/${xmlEsc(m.name)}</Item>`).join("\n")
+   +`\n        <Item>dlc_${xmlEsc(pack)}:/%PLATFORM%/vehicles.rpf</Item>`;
+ return `<?xml version="1.0" encoding="UTF-8"?>
+<CDataFileMgr__ContentsOfDataFileXml>
+  <disabledFiles />
+  <includedXmlFiles />
+  <includedDataFiles />
+  <dataFiles>
+${items}
+  </dataFiles>
+  <contentChangeSets>
+    <Item>
+      <changeSetName>${pack}_AUTOGEN</changeSetName>
+      <filesToDisable />
+      <filesToEnable>
+${enabled}
+      </filesToEnable>
+      <txdToLoad />
+      <txdToUnload />
+      <residentResources />
+      <unregisterResources />
+    </Item>
+  </contentChangeSets>
+  <patchFiles />
+</CDataFileMgr__ContentsOfDataFileXml>`;
+}
+
+function manifestMetaTypes(){
+  const map=new Map();
+  // FiveM syntax is normally:
+  // data_file 'VEHICLE_METADATA_FILE' 'data/vehicles.meta'
+  // Accept spaces/tabs/newlines and both quote styles.
+  const rx=/\bdata_file\s+['"]([^'"]+)['"]\s+['"]([^'"]+)['"]/gi;
+  for(const e of entries){
+    if(!/fxmanifest\.lua$|__resource\.lua$/i.test(e.path)||!e.text) continue;
+    let m;
+    while((m=rx.exec(e.text))){
+      const type=m[1].trim().toUpperCase();
+      const path=m[2].trim().replace(/\\/g,"/").replace(/^\.\//,"").replace(/^\/+/, "");
+      map.set(path.toLowerCase(),type);
+      map.set(base(path),type);
+    }
+  }
+  return map;
+}
+
+function metaTypeFor(e, manifestTypes){
+  const n=base(e.path || e.name || "");
+  // Filename is the strongest fallback. This handles resources where
+  // fxmanifest.lua is missing, unusual, or uses a non-standard path.
+  const direct={
+    "vehicles.meta":"VEHICLE_METADATA_FILE",
+    "handling.meta":"HANDLING_FILE",
+    "carcols.meta":"CARCOLS_FILE",
+    "carvariations.meta":"VEHICLE_VARIATION_FILE",
+    "vehiclelayouts.meta":"VEHICLE_LAYOUTS_FILE",
+    "vehiclemodelsets.meta":"VEHICLE_MODELSETS_FILE",
+    "dlctext.meta":"TEXTFILE_METAFILE",
+    "contentunlocks.meta":"CONTENT_UNLOCKING_META_FILE"
+  };
+  if(direct[n]) return direct[n];
+
+  const byPath=manifestTypes.get((e.path||"").replace(/\\/g,"/").toLowerCase())
+             ||manifestTypes.get(n);
+  if(byPath) return byPath;
+
+  const t=e.text||"";
+  if(/<CVehicleModelInfo__InitDataList/i.test(t)||/<InitDatas>/i.test(t)) return "VEHICLE_METADATA_FILE";
+  if(/<CHandlingDataMgr/i.test(t)||/<HandlingData>/i.test(t)) return "HANDLING_FILE";
+  if(/<CVehicleModelInfoVariation/i.test(t)||/<variationData>/i.test(t)) return "VEHICLE_VARIATION_FILE";
+  if(/<CDataFileMgr__ContentsOfDataFileXml/i.test(t)) return "CONTENT_FILE";
+  return null;
+}
+
+
+function detectModelName(){
+  const vehicleMeta = entries.find(x =>
+    /(^|\/)vehicles\.meta$/i.test(String(x.path||x.name||""))
+  ) || entries.find(x =>
+    /<CVehicleModelInfo__InitDataList/i.test(x.text||"")
+  );
+  if(!vehicleMeta || !vehicleMeta.text) return "";
+  const m = vehicleMeta.text.match(/<modelName>\s*([^<]+?)\s*<\/modelName>/i);
+  return m ? cleanName(m[1].trim()) : "";
+}
+
+function autoSetPackName(){
+  const detected = detectModelName();
+  if(detected){
+    $("packname").value = detected;
+    $("packname").placeholder = "Đã tự nhận diện: " + detected;
+  }
+  return detected;
+}
+
+function classify(){
+ const metas=entries.filter(x=>isMeta(String(x.path||x.name||"")));
+ const stream=entries.filter(x=>isStream(String(x.path||x.name||"")));
+ const manifestTypes=manifestMetaTypes();
+
+ // Detect by normalized basename first. This is intentionally independent
+ // of fxmanifest.lua so nested FiveM resources always work.
+ for(const e of metas){
+   const n=base(String(e.path||e.name||""));
+   if(n==="vehicles.meta") e.detectedType="VEHICLE_METADATA_FILE";
+   else if(n==="handling.meta") e.detectedType="HANDLING_FILE";
+   else if(n==="carcols.meta") e.detectedType="CARCOLS_FILE";
+   else if(n==="carvariations.meta") e.detectedType="VEHICLE_VARIATION_FILE";
+   else if(n==="vehiclelayouts.meta") e.detectedType="VEHICLE_LAYOUTS_FILE";
+   else if(n==="vehiclemodelsets.meta") e.detectedType="VEHICLE_MODELSETS_FILE";
+   else if(n==="dlctext.meta") e.detectedType="TEXTFILE_METAFILE";
+   else if(n==="contentunlocks.meta") e.detectedType="CONTENT_UNLOCKING_META_FILE";
+ }
+
+ const known=metas.map(x=>({
+   name:x.name,
+   type:(x.detectedType = metaTypeFor(x,manifestTypes))
+ }));
+ return {metas,stream,known,manifestTypes};
+}
+
+function legacyMetas(metas, pack){
+ const changes=[], ids=new Map(), docs=new Map(), types=manifestMetaTypes();
+ const parser=new DOMParser(), serializer=new XMLSerializer();
+ let registry={};
+ try { registry=JSON.parse(localStorage.getItem("dlc-siren-registry-v20")||"{}"); } catch {}
+ const used=new Set(Object.values(registry).filter(n=>Number.isInteger(n)&&n>=100&&n<=255));
+ for(const m of metas){
+   const type=metaTypeFor(m,types);
+   if(!["CARCOLS_FILE","VEHICLE_VARIATION_FILE"].includes(type)) continue;
+   const doc=parser.parseFromString(m.text,"application/xml");
+   if(doc.querySelector("parsererror")) throw Error("XML không hợp lệ: "+m.name);
+   docs.set(m,{doc,type});
+ }
+ const children=(node,name)=>Array.from(node.children).filter(x=>x.localName===name);
+ for(const {doc,type} of docs.values()){
+   if(type!=="CARCOLS_FILE") continue;
+   for(const group of children(doc.documentElement,"Sirens")) for(const item of children(group,"Item")){
+     const el=children(item,"id")[0]; if(!el) continue;
+     const old=el.getAttribute("value");
+     if(!/^\d+$/.test(old||"")) throw Error("Siren ID không hợp lệ");
+     if(ids.has(old)) throw Error("Trùng định nghĩa Siren ID: "+old);
+     const key=pack+":"+old;
+     let id=registry[key];
+     if(!Number.isInteger(id)||id<100||id>255){
+       let hash=2166136261; for(const ch of key) hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+       for(let i=0;i<156;i++){const n=100+(((hash>>>0)%156+i)%156);if(!used.has(n)){id=n;break;}}
+       if(!Number.isInteger(id)) throw Error("Hết Siren ID trong bộ nhớ converter.");
+       registry[key]=id;
+     }
+     used.add(id); ids.set(old,String(id)); el.setAttribute("value",String(id));
+     changes.push("Siren ID "+old+" → "+id);
+   }
+ }
+ for(const {doc,type} of docs.values()) if(type==="VEHICLE_VARIATION_FILE") for(const el of doc.getElementsByTagName("sirenSettings")){
+   const old=el.getAttribute("value");
+   if(ids.has(old)) el.setAttribute("value",ids.get(old));
+   else if(/^\d+$/.test(old||"") && BigInt(old)>255n) throw Error("Thiếu cấu hình đèn cho Siren ID "+old);
+ }
+ try {localStorage.setItem("dlc-siren-registry-v20",JSON.stringify(registry));} catch {}
+ return {changes,metas:metas.map(m=>{if(!docs.has(m))return m;const t=serializer.serializeToString(docs.get(m).doc);return {...m,text:t,data:new TextEncoder().encode(t)};})};
+}
+
+$("convert").addEventListener("click",async()=>{
+ if(!entries.length)return;
+ const detectedModel=detectModelName();
+ const pack=cleanName($("packname").value || detectedModel);
+ if(!pack) {
+   status("Không đọc được tên xe từ vehicles.meta.","warn");
+   return;
+ }
+ $("packname").value=pack;
+ $("convert").disabled=true; $("download").classList.remove("show"); outputBlob=null;
+ setProgress(5); status("Đang phân tích resource…");
+ try{
+   const c=classify();
+   if(!c.stream.length)throw Error("Không tìm thấy file stream GTA V (.yft/.ytd/.ydr/.ydd...).");
+   // Filename-first detection: FiveM resources may place META files anywhere
+   // and may omit or use non-standard fxmanifest declarations.
+   const basenameOf = x => {
+     const p = String(x.path || x.name || "").replace(/\\/g, "/");
+     return p.split("/").filter(Boolean).pop().toLowerCase();
+   };
+   const vehicleMeta = c.metas.find(x => basenameOf(x) === "vehicles.meta")
+                 || c.metas.find(x => x.detectedType === "VEHICLE_METADATA_FILE")
+                 || c.metas.find(x => x.type === "VEHICLE_METADATA_FILE");
+   if(!vehicleMeta){
+     const names=c.metas.map(x=>String(x.path||x.name||"")).slice(0,20);
+     const detail=names.length ? " Đã thấy META: "+names.join(", ")+"." : " Archive chỉ có stream nhưng không có file .meta.";
+     throw Error("Không tìm thấy file vehicles.meta trong resource."+detail);
+   }
+
+   $("models").textContent=c.stream.length;
+   $("metas").textContent=c.metas.length;
+   status("Đã nhận vehicles.meta: " + String(vehicleMeta.path || vehicleMeta.name));
+
+   const fixed=legacyMetas(c.metas,pack);
+   const vehicleFiles=c.stream.map(x=>({path:x.name,data:x.data}));
+   setProgress(15);
+   status("Đang tạo vehicles.rpf…");
+   const vehiclesRpf=buildRpf(vehicleFiles,p=>setProgress(15+p*55));
+
+   const addonFiles=[
+     {path:"setup2.xml",data:new TextEncoder().encode(makeSetup(pack))},
+     {path:"content.xml",data:new TextEncoder().encode(makeContent(pack,c.known.filter(x=>x.type).sort((a,b)=>{const order=["HANDLING_FILE","VEHICLE_METADATA_FILE","CARCOLS_FILE","VEHICLE_VARIATION_FILE"];return (order.includes(a.type)?order.indexOf(a.type):99)-(order.includes(b.type)?order.indexOf(b.type):99);})))},
+     {path:"x64/vehicles.rpf",data:vehiclesRpf}
+   ];
+   for(const m of fixed.metas){
+     const metaBase=String(m.name||"").toLowerCase();
+     const targetPath = "data/"+m.name;
+     addonFiles.push({path:targetPath,data:m.data});
+   }
+
+   setProgress(78);
+   status("Đang tạo dlc.rpf…");
+   const dlc=buildRpf(addonFiles,p=>setProgress(78+p*18));
+   completedPack=pack; outputBlob=new Blob([dlc],{type:"application/octet-stream"});
+   $("bytes").textContent=(dlc.length/1024/1024).toFixed(2)+" MB";
+   $("copyStatus").textContent="";
+   $("checks").innerHTML=[
+     "✅ Tạo RPF7 thành công",
+     "✅ Header OPEN, không mã hóa",
+     "✅ setup2.xml",
+     "✅ content.xml",
+     "✅ data META",
+     "✅ x64/vehicles.rpf",
+     "✅ Stream resource giữ nguyên dữ liệu RSC7",
+     ...(fixed.changes.length ? ["Đã tự động điều chỉnh liên kết đèn"] : []),
+     "ID đèn được phân bổ tự động; chưa kiểm tra ID của các mod đã cài trong GTA V."
+   ].map(x=>"<li>"+x+"</li>").join("");
+   $("results").classList.remove("hidden");
+   $("download").classList.add("show");
+   setProgress(100);
+   status("Đã tạo xong dlc.rpf. Nhấn nút tải xuống.","good");
+ }catch(err){
+   setProgress(0);
+   status("Không thể tạo DLC: "+err.message,"warn");
+ }finally{
+   $("convert").disabled=false;
+ }
+});
+
+$("copyDlc").addEventListener("click",async()=>{
+ if(!outputBlob || !completedPack) return;
+ const line=`<Item>dlcpacks:/${completedPack}/</Item>`;
+ try { await navigator.clipboard.writeText(line); $("copyStatus").textContent="Đã chép dòng dlclist.xml"; }
+ catch { $("copyStatus").textContent=line; }
+});
+$("download").addEventListener("click",async()=>{
+ if(!outputBlob){
+   alert("Chưa có file DLC. Hãy chuyển đổi trước.");
+   return;
+ }
+
+ const filename="dlc.rpf";
+ const file=new File([outputBlob],filename,{type:"application/octet-stream"});
+
+ // iPhone/iPad: only use the native Share Sheet when it can share
+ // the actual File. This avoids navigating to blob: and producing
+ // the blank white page seen in Safari.
+ if(/iPhone|iPad|iPod/i.test(navigator.userAgent) && typeof navigator.share==="function" &&
+    typeof navigator.canShare==="function" &&
+    navigator.canShare({files:[file]})){
+   try{
+     await navigator.share({
+       files:[file],
+       title:filename,
+       text:"DLC RPF đã tạo xong"
+     });
+     status("Đã mở bảng chia sẻ. Chọn “Lưu vào Tệp”. Tên file: dlc.rpf","good");
+     return;
+   }catch(err){
+     if(err && err.name==="AbortError") return;
+     status("Không thể mở bảng chia sẻ: "+(err?.message||err),"warn");
+     return;
+   }
+ }
+
+ const url=URL.createObjectURL(outputBlob);
+ const a=document.createElement("a"); a.href=url; a.download=filename;
+ document.body.appendChild(a); a.click(); a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+ status("Đã yêu cầu tải dlc.rpf.","good");
+});
+</script>
+</body>
+</html>
